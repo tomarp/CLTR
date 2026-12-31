@@ -1,8 +1,21 @@
 # CLTR Framework Research Audit
 
+Written in April 2026. State on 31 December 2026:
+
+| Gap | State |
+|---|---|
+| Multiple-comparison correction, bootstrap intervals, mixed models (section 3) | done |
+| One value per participant in the contrasts, session effect in the mixed models | done on 31 December 2026; before, the contrasts counted each participant up to nine times |
+| Participant-grouped benchmarks (section 4) | done as an exploratory check; no nested tuning, calibration or baseline model |
+| Signal-quality indices and artefact rejection for wearable physiology (section 2) | open |
+| Smaller set of figures for a manuscript (section 5) | open |
+
+Several mixed models converge with a singular or non-positive-definite covariance. Read their standard errors with
+care.
+
 ## Verdict
 
-`work/cltr_framework/` is not yet PhD research grade for a Q1 results paper.
+The framework is not yet PhD research grade for a Q1 results paper.
 
 It is already a strong dataset-processing and exploratory reporting framework. It is not yet a defensible journal-grade analytical engine.
 
@@ -18,13 +31,13 @@ It is already a strong dataset-processing and exploratory reporting framework. I
 
 ### 1. The old report audit was not a scientific gate
 
-In [review.py](/Volumes/dev/20251106_CLTR/CLTR_root/work/cltr_framework/review.py:1), the audit has now been upgraded. Before this change, the audit only described figure diversity and repetition, and explicitly said it was not a pass/fail gate.
+In [review.py](../cltr_framework/review.py), the audit has now been upgraded. Before this change, the audit only described figure diversity and repetition, and explicitly said it was not a pass/fail gate.
 
 That means the framework could generate polished reports without ever answering the real question: are the outputs statistically defensible and publication-ready?
 
 ### 2. Preprocessing is transparent but still shallow for physiology
 
-In [preprocessing.py](/Volumes/dev/20251106_CLTR/CLTR_root/work/cltr_framework/preprocessing.py:1), most high-frequency channels are reduced to minute means, SDs, or sums.
+In [preprocessing.py](../cltr_framework/preprocessing.py), most high-frequency channels are reduced to minute means, SDs, or sums.
 
 Current limitations:
 
@@ -38,7 +51,7 @@ This is acceptable for a dataset descriptor. It is not enough for a top-tier phy
 
 ### 3. Inferential analysis is present, but not publication-safe yet
 
-In [analysis.py](/Volumes/dev/20251106_CLTR/CLTR_root/work/cltr_framework/analysis.py:1), paired contrasts are computed using paired t-tests and effect sizes.
+In [analysis.py](../cltr_framework/analysis.py), paired contrasts are computed using paired t-tests and effect sizes.
 
 Current limitations:
 
@@ -68,7 +81,7 @@ Without this, the framework supports descriptive science, not translational or p
 
 ### 5. Reporting is too dense and too repetitive
 
-The current report system in [reporting.py](/Volumes/dev/20251106_CLTR/CLTR_root/work/cltr_framework/reporting.py:1) is comprehensive, but it leans toward exhaustive portfolio generation.
+The current report system in [reporting.py](../cltr_framework/reporting.py) is comprehensive, but it leans toward exhaustive portfolio generation.
 
 That creates two problems:
 
