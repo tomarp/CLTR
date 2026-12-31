@@ -412,6 +412,16 @@ def _canonicalize_cohort_routes(cohort_dir: Path) -> None:
         canonical_path.write_bytes(legacy_path.read_bytes())
         legacy_path.unlink(missing_ok=True)
 
+    # The framework writes the chapters to ch01/index.html ... ch06/index.html. Publish them flat, with matching links.
+    for canonical_name in COHORT_CANONICAL_MAP.values():
+        chapter_path = cohort_dir / canonical_name.replace(".html", "") / "index.html"
+        if chapter_path.is_file():
+            text = chapter_path.read_text(encoding="utf-8").replace("../figures/", "figures/")
+            (cohort_dir / canonical_name).write_text(text, encoding="utf-8")
+    for html_path in cohort_dir.glob("*.html"):
+        text = html_path.read_text(encoding="utf-8")
+        html_path.write_text(re.sub(r"(href=['\"])(ch0\d)/index\.html", r"\1\2.html", text), encoding="utf-8")
+
     full_legacy = cohort_dir / COHORT_FULL_LEGACY_NAME
     if full_legacy.exists():
         (cohort_dir / COHORT_FULL_CANONICAL_NAME).write_bytes(full_legacy.read_bytes())
@@ -555,6 +565,22 @@ def _finalize_published_html(path: Path, target_dir: Path, docs_atlas_dir: Path)
     _ensure_hide_index_html(path)
 
 
+def publish_cohort(results_dir: str | Path, docs_atlas_dir: str | Path) -> dict[str, str]:
+    """Replace only the cohort pages of a published atlas and leave the session pages as they are."""
+    source = Path(results_dir).resolve() / "reports" / "cohort"
+    docs_atlas_dir = Path(docs_atlas_dir).resolve()
+    if not source.exists():
+        raise FileNotFoundError(f"Cohort report not found: {source}")
+    target = docs_atlas_dir / "cohort"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+    _canonicalize_cohort_routes(target)
+    for html_path in target.rglob("*.html"):
+        _finalize_published_html(html_path, docs_atlas_dir, docs_atlas_dir)
+    return {"results_dir": str(source), "target_dir": str(target)}
+
+
 def publish_atlas(results_dir: str | Path, docs_atlas_dir: str | Path, target: str = "") -> dict[str, str]:
     results_dir = Path(results_dir).resolve()
     docs_atlas_dir = Path(docs_atlas_dir).resolve()
@@ -640,8 +666,12 @@ def main() -> None:
     parser.add_argument("--results-dir", type=Path, required=True)
     parser.add_argument("--docs-atlas-dir", type=Path, required=True)
     parser.add_argument("--target", default="")
+    parser.add_argument("--cohort-only", action="store_true", help="replace only the cohort pages")
     args = parser.parse_args()
-    publish_atlas(args.results_dir, args.docs_atlas_dir, target=args.target)
+    if args.cohort_only:
+        publish_cohort(args.results_dir, args.docs_atlas_dir)
+    else:
+        publish_atlas(args.results_dir, args.docs_atlas_dir, target=args.target)
 
 
 if __name__ == "__main__":

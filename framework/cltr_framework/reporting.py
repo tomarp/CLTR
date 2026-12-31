@@ -182,7 +182,7 @@ COHORT_CTA = "Open cohort report"
 COPYRIGHT_NOTE = "&copy; 2026 Tomar & Elkounni. All rights reserved."
 COHORT_LEGACY_INDEX_FILENAME = "cohort_report.html"
 PROJECT_GITHUB_URL = "https://github.com/tomarp/cltr"
-PROJECT_ZENODO_URL = "https://doi.org/10.5281/zenodo.17817175"
+PROJECT_ZENODO_URL = "https://doi.org/10.5281/zenodo.18270221"
 PROJECT_FRAMEWORK_URL = "https://github.com/tomarp/cltr/tree/main/framework"
 MAX_SESSION_MAIN_FIGURES = 5
 MAX_COHORT_MAIN_FIGURES = 5
@@ -547,8 +547,8 @@ class ReportWriter:
         chapter_paths: dict[str, str] = {}
         for chapter in chapter_specs:
             chapter_path = root / chapter["filename"]
-            canonical_chapter_dir = ensure_dir(root / chapter_route_map[chapter["slug"]].rstrip("/"))
-            canonical_chapter_path = canonical_chapter_dir / "index.html"
+            canonical_chapter_path = root / chapter_route_map[chapter["slug"]]
+            ensure_dir(canonical_chapter_path.parent)
             canonical_chapter_path.write_text(
                 self._cohort_chapter_html(
                     cohort_inputs,

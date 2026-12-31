@@ -1,206 +1,77 @@
-# CLTR
+# CLTR: Chrono-Light Thermal Response
 
-Chrono-Light Thermal Response (`CLTR`) is a controlled warm-exposure study and the main repository for its public project site, analysis framework, and atlas publication workflow.
+CLTR is a laboratory study of how light level and time of day change thermal physiology, perception and fan use during
+warm exposure. This repository holds the analysis framework and the source of the public website.
 
 ![CLTR](./docs/assets/logos/cltr.png)
 
-This repository serves two roles:
+| | |
+|---|---|
+| Website and atlas | https://tomarp.github.io/CLTR/ |
+| Dataset | https://doi.org/10.5281/zenodo.18270221 (public record, restricted files) |
+| First publication | Elkounni, Vellei, Le Dréau, Schweiker and Inard (2025). *Scientific Reports*. https://doi.org/10.1038/s41598-025-22542-w |
 
-- the main GitHub repository for the CLTR project
-- the GitHub Pages source for the public CLTR website under [`docs/`](./docs)
+## Study
 
-The analysis pipeline lives in [`framework/`](./framework). It generates the canonical result bundles into `work/results/`, outside this repository. The public atlas under [`docs/atlas/`](./docs/atlas) is then published from those generated results.
+- 20 healthy adults, four sessions each: 80 sessions
+- 2 × 2 repeated-measures design: bright or dim light, morning or midday
+- about 185 minutes per session at about 30 °C: acclimation, then repeated blocks of fan at constant speed, skin
+  rewarming, fan under the participant's control and steady state
+- indoor and outdoor climate, fan use, questionnaires, Empatica wristband and BIOPAC recordings
 
-## Project Scope
-
-CLTR studies thermal responses under moderately warm indoor conditions using a repeated-measures `2 x 2` design:
-
-- light intensity: `Bright` vs `Dim`
-- time of day: `Morning` vs `Midday`
-
-Each participant completes four sessions, one for each lighting and time combination. The study combines:
-
-- environmental measurements
-- physiological measurements
-- repeated thermal comfort and sensation responses
-- structured fan-cooling and re-warming phases
-
-The project is intended to support work in:
-
-- thermal comfort
-- thermo-physiology
-- circadian and lighting effects
-- adaptive and intelligent building control
-
-## Repository Roles
-
-The repository is intentionally split into three layers:
-
-1. `work/cltr`
-   The source repository and GitHub Pages site.
-2. `work/cltr/framework`
-   The analysis pipeline code.
-3. `work/results`
-   Generated outputs from the pipeline, kept outside the git repository.
-
-That boundary is deliberate:
-
-- source code and public pages stay versioned in the repository
-- generated outputs stay in `work/results`
-- published atlas pages are copied from `work/results` into `work/cltr/docs/atlas`
-
-## Repository Layout
-
-- [`docs/`](./docs): GitHub Pages content for the public CLTR website
-- [`docs/index.html`](./docs/index.html): public homepage
-- [`docs/exp.html`](./docs/exp.html): experiment overview page
-- [`docs/publication.html`](./docs/publication.html): publications page
-- [`docs/atlas/`](./docs/atlas): published atlas bundle for GitHub Pages
-- [`framework/`](./framework): Python analysis pipeline
-- [`scripts/publish_atlas.py`](./scripts/publish_atlas.py): repo-side publisher that copies generated atlas reports from `work/results` into `docs/atlas`
-
-## Dataset
-
-The CLTR dataset is distributed separately from this repository. The current project DOI referenced by the framework and site is:
-
-- Zenodo: `https://doi.org/10.5281/zenodo.17817175`
-
-Recommended usage:
-
-1. download the dataset from Zenodo
-2. extract it somewhere under `work/` or another local analysis location
-3. point the framework to that extracted dataset root with `--dataset-root`
-
-The pipeline expects the CLTR dataset directory structure rather than a single file archive.
-
-## Pipeline
-
-The framework performs the full local workflow:
-
-1. dataset validation
-2. preprocessing and minute-level alignment
-3. cohort and session analysis
-4. report bundle generation under the result tree
-
-The framework writes a complete run into a dataset-specific directory such as:
+## Repository layout
 
 ```text
-work/results/test_dataset/
+docs/                      website (GitHub Pages), with the published atlas in docs/atlas/
+framework/cltr_framework/  validation, preprocessing, analysis and reports
+framework/docs/            notes on the state of the framework
+scripts/publish_atlas.py   copies generated reports into docs/atlas/
 ```
 
-Typical contents include:
+The dataset and the generated results are kept outside the repository.
 
-- `validation/`
-- `manifests/`
-- `data/`
-- `analysis/`
-- `reports/`
-- `run_summary.json`
+## Run the framework
 
-Within `reports/`, the framework writes:
-
-- `reports/work/`
-- `reports/cohort/`
-- `reports/sessions/`
-
-Those report outputs are treated as generated artifacts. They are not the GitHub Pages site by themselves.
-
-## Pipeline Setup
-
-From [`framework/`](./framework):
+Python 3.11 or later:
 
 ```bash
 cd framework
-conda activate cltr
 pip install -e .
+python -m cltr_framework run-all --dataset-root <CLTR dataset folder> --outdir <results folder>
 ```
 
-The package requires Python `3.11+`.
+The stages can also run one by one (`validate`, `preprocess`, `analyze`, `report`). `--report-scope cohort` limits the
+reports to the cohort pages, and `--reuse-existing` reuses finished steps.
 
-## Pipeline Execution
-
-Example run from `work/cltr/framework`:
+Publish the reports in the website:
 
 ```bash
-python -m cltr_framework run-all \
-  --dataset-root ../../test_dataset \
-  --outdir ../../results/test_dataset
+python scripts/publish_atlas.py --results-dir <results folder> --docs-atlas-dir docs/atlas
 ```
 
-You can also run narrower stages:
+Add `--cohort-only` to replace only the cohort pages and leave the session pages as they are.
 
-```bash
-python -m cltr_framework validate --dataset-root ../../test_dataset --outdir ../../results/test_dataset
-python -m cltr_framework preprocess --dataset-root ../../test_dataset --outdir ../../results/test_dataset
-python -m cltr_framework analyze --dataset-root ../../test_dataset --outdir ../../results/test_dataset
-python -m cltr_framework report --dataset-root ../../test_dataset --outdir ../../results/test_dataset
-```
+## Before you use the data
 
-## Publishing The Atlas
+In the Zenodo version 10.5281/zenodo.18270221, 397 session-minutes have two rows in `env/indoor_climate.csv`,
+`master_files/fan_behavior_timeseries.csv` and `master_files/skin_temperature_timeseries.csv`. Reduce them to one row per
+`Session ID` and `minute index` before you merge tables.
 
-After generating results, publish only the atlas-facing report subset into `docs/atlas`:
+## Reading the atlas
 
-```bash
-cd framework
-python ../scripts/publish_atlas.py \
-  --results-dir ../../results/test_dataset \
-  --docs-atlas-dir ../docs/atlas
-```
+- The atlas is exploratory. It describes the recordings and shows which contrasts deserve a targeted analysis. The
+  results of the study are those of the publications.
+- Contrasts between conditions compare 20 participants at most, one value per participant, condition and phase, with
+  Benjamini-Hochberg correction over all contrasts.
+- The predictive benchmarks use 80 sessions of 20 participants. The reported best model is the best of many, so its
+  accuracy is optimistic.
 
-This keeps heavy analytical outputs in `work/results` while publishing only the website-facing atlas bundle.
+**Correction of 31 December 2026.** Earlier versions of chapter 5 counted each participant up to nine times, because the
+repeated blocks of a session were paired with each other. With one value per participant, 13 contrasts remain
+significant instead of 197: ten for indoor air temperature and three for chest temperature. The decision register no
+longer derives control advice from breakpoints that the data do not support. The cohort pages were regenerated with
+Python 3.15, pandas 3.1, SciPy 1.18, statsmodels 0.15 and scikit-learn 1.10; the session pages are unchanged.
 
-The publisher currently copies:
+## Contact
 
-- `reports/work/`
-- `reports/cohort/`
-- `reports/sessions/`
-
-The atlas entry point is currently read from:
-
-- `reports/work/index.html`
-
-and writes the public atlas entry point to:
-
-- [`docs/atlas/index.html`](./docs/atlas/index.html)
-
-## Why `scripts/publish_atlas.py` Exists
-
-The atlas publisher belongs to the repository layer, not the framework package and not the website content itself.
-
-That is why it lives in [`scripts/`](./scripts) now:
-
-- it is not part of the analytical pipeline package
-- it is not page content
-- it is a repo-side publication utility that bridges generated results into GitHub Pages
-
-This is the intended contract:
-
-- `framework/` produces results
-- `work/results` stores results
-- `scripts/publish_atlas.py` publishes the atlas subset
-- `docs/` serves the public site
-
-## GitHub Pages
-
-GitHub Pages should be configured to publish from the `docs/` directory of this repository.
-
-The repository therefore contains both:
-
-- hand-maintained public pages in `docs/`
-- generated atlas pages copied into `docs/atlas/`
-
-## Recommended Local Paths
-
-With the current workspace layout, the clean local arrangement is:
-
-```text
-work/
-  cltr/
-    docs/
-    framework/
-    scripts/
-  results/
-    <dataset_name>/
-```
-
-That arrangement should be treated as the canonical local schema for this project.
+Puneet Tomar, through the issues of this repository.

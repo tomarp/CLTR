@@ -1,6 +1,6 @@
 # CLTR Framework
 
-Analysis and reporting framework for the Controlled Laboratory Thermal Response study.
+Analysis and reporting framework for the Chrono-Light Thermal Response (CLTR) study.
 
 This package is the execution layer behind the CLTR data-processing workflow. It validates the released dataset structure, preprocesses multimodal streams into aligned analytical tables, runs cohort and session analyses, and renders the report bundles that are later published into the CLTR atlas.
 
@@ -165,7 +165,7 @@ python -m cltr_framework report \
 For the current workspace layout, the cleanest pattern is:
 
 ```text
-/Volumes/dev/20251106_CLTR/CLTR_root/
+<workspace>/
 ├── work/
 │   ├── cltr/
 │   │   ├── docs/
@@ -223,7 +223,9 @@ python ../scripts/publish_atlas.py \
   --docs-atlas-dir ../docs/atlas
 ```
 
-The publisher copies only:
+Add `--cohort-only` to replace only the cohort pages and leave the published session pages as they are.
+
+Without it, the publisher copies:
 
 - `reports/work/`
 - `reports/cohort/`

@@ -1278,6 +1278,13 @@ class CLTRAnalyzer:
         from scipy import stats
         inferential_ok = bool(sample_status["cohort_inference_eligible"].iloc[0]) if not sample_status.empty else False
         features = [f for f in ANALYTIC_FEATURES if f in cohort_phase.columns]
+        # A phase recurs in up to three protocol blocks per session. Average them first, so that each participant gives
+        # one value per condition and phase; merging the blocks directly would create up to 3 x 3 pairs per participant.
+        keys = ["participant_id", "illuminance_level", "time_of_day", "protocol_phase"]
+        cohort_phase = (
+            cohort_phase[keys + features].assign(**{f: to_numeric(cohort_phase[f]) for f in features})
+            .groupby(keys, as_index=False, observed=True)[features].mean()
+        )
         comparisons = [
             ("bright_vs_dim_morning", {"fixed": {"time_of_day": "MOR"}, "vary": "illuminance_level", "left": "BRI", "right": "DIM"}),
             ("bright_vs_dim_midday", {"fixed": {"time_of_day": "MID"}, "vary": "illuminance_level", "left": "BRI", "right": "DIM"}),
@@ -1296,8 +1303,8 @@ class CLTRAnalyzer:
                     left = left.loc[left[spec["vary"]] == spec["left"], ["participant_id", feature]].rename(columns={feature: "left_value"})
                     right = right.loc[right[spec["vary"]] == spec["right"], ["participant_id", feature]].rename(columns={feature: "right_value"})
                     pairs = left.merge(right, on="participant_id", how="inner")
-                    stats = paired_ttest(pairs["left_value"], pairs["right_value"])
-                    n_pairs = int(stats["n_pairs"])
+                    ttest = paired_ttest(pairs["left_value"], pairs["right_value"])
+                    n_pairs = int(ttest["n_pairs"])
                     if n_pairs == 0:
                         continue
                     diff = to_numeric(pairs["left_value"]) - to_numeric(pairs["right_value"])
@@ -1306,14 +1313,14 @@ class CLTRAnalyzer:
                     wilcoxon_p_value = np.nan
                     if n_pairs >= 2:
                         try:
-                            wilcoxon = stats.wilcoxon(diff, zero_method="wilcox", alternative="two-sided", mode="auto")
+                            wilcoxon = stats.wilcoxon(diff, zero_method="wilcox", alternative="two-sided", method="auto")
                             wilcoxon_stat = float(wilcoxon.statistic)
                             wilcoxon_p_value = float(wilcoxon.pvalue)
                         except Exception:
                             pass
                     is_event_scale = feature in QUESTIONNAIRE_SET_COLUMNS or feature == "fan_control_au"
                     primary_test = "wilcoxon_signed_rank" if is_event_scale and pd.notna(wilcoxon_p_value) else "paired_t_test"
-                    primary_p_value = float(wilcoxon_p_value) if primary_test == "wilcoxon_signed_rank" else float(stats["p_value"]) if pd.notna(stats["p_value"]) else np.nan
+                    primary_p_value = float(wilcoxon_p_value) if primary_test == "wilcoxon_signed_rank" else float(ttest["p_value"]) if pd.notna(ttest["p_value"]) else np.nan
                     ci_low, ci_high = bootstrap_mean_ci(diff, n_boot=1500, ci=0.95, seed=42)
                     eligible = inferential_ok and n_pairs >= self.config.runtime.min_contrast_pairs
                     status = "eligible" if eligible else "insufficient_pairs" if n_pairs < self.config.runtime.min_contrast_pairs else "descriptive_only"
@@ -1331,12 +1338,12 @@ class CLTRAnalyzer:
                             "ci_high": ci_high,
                             "primary_test": primary_test,
                             "primary_p_value": primary_p_value,
-                            "t_statistic": stats["statistic"],
-                            "t_p_value": stats["p_value"],
+                            "t_statistic": ttest["statistic"],
+                            "t_p_value": ttest["p_value"],
                             "wilcoxon_statistic": wilcoxon_stat,
                             "wilcoxon_p_value": wilcoxon_p_value,
                             "median_difference": median_difference,
-                            **stats,
+                            **ttest,
                         }
                     )
         out = pd.DataFrame(rows)
@@ -1531,7 +1538,8 @@ class CLTRAnalyzer:
             for phase in phases_of_interest:
                 d = cohort_phase.loc[cohort_phase["protocol_phase"] == phase]
                 for condition, dc in d.groupby("condition_code"):
-                    vals = to_numeric(dc[metric]).dropna()
+                    # one value per participant: a phase recurs in up to three blocks of the same session
+                    vals = to_numeric(dc[metric]).groupby(dc["participant_id"]).mean().dropna()
                     ci_low, ci_high = bootstrap_mean_ci(vals, n_boot=1500, ci=0.95, seed=42)
                     rows.append(
                         {
@@ -1567,7 +1575,7 @@ class CLTRAnalyzer:
             return self._empty_mixed_effects(), self._empty_mixed_effects_diagnostics()
         for metric in [m for m in PRIMARY_ENDPOINTS if m in comparison.columns]:
             d = comparison[
-                ["participant_id", "condition_code", "illuminance_level", "time_of_day", "protocol_phase", metric]
+                ["participant_id", "session_id", "condition_code", "illuminance_level", "time_of_day", "protocol_phase", metric]
             ].copy()
             d[metric] = to_numeric(d[metric])
             d = d.dropna()
@@ -1631,6 +1639,9 @@ class CLTRAnalyzer:
                                 data=d,
                                 groups=d["participant_id"],
                                 re_formula=re_formula,
+                                # Light level and time of day vary between sessions: without a session effect the
+                                # phases of one session would count as independent evidence for them.
+                                vc_formula={"session": "0 + C(session_id)"},
                             )
                             candidate = model.fit(reml=False, method="lbfgs", disp=False)
                         fit = candidate
@@ -2110,8 +2121,6 @@ class CLTRAnalyzer:
         if not signal_audit_summary.empty:
             for row in signal_audit_summary.itertuples(index=False):
                 stream_roles[str(getattr(row, "construct", ""))] = str(getattr(row, "recommended_role", ""))
-        mixed_metrics = set(mixed_effects_primary.get("metric", pd.Series(dtype=str)).astype(str)) if not mixed_effects_primary.empty else set()
-        contrast_metrics = set(condition_contrasts.loc[to_numeric(condition_contrasts.get("significant_fdr", pd.Series(dtype=float))).fillna(0) == 1, "metric"].astype(str)) if not condition_contrasts.empty else set()
         best_benchmark = pd.DataFrame()
         if not predictive_benchmarks.empty:
             best_benchmark = predictive_benchmarks.sort_values(["balanced_accuracy_mean", "macro_f1_mean"], ascending=[False, False]).head(1)
@@ -2142,10 +2151,12 @@ class CLTRAnalyzer:
             delta = high_target - low_target
             threshold_row = threshold_lookup.get((predictor, target))
             threshold_value = np.nan
-            favorable_band = f"{float(quantiles.get(0.25, np.nan)):.2f} to {float(quantiles.get(0.75, np.nan)):.2f}"
-            control_action = "Keep this driver within the empirically supported operating band."
-            claim_family = "Operational threshold and lag"
-            if threshold_row is not None:
+            threshold_grade = str(getattr(threshold_row, "evidence_grade", "C")) if threshold_row is not None else "C"
+            favorable_band = "None: no breakpoint supported"
+            control_action = "None: exploratory association within a fixed protocol."
+            claim_family = "Lag association only"
+            # Only a breakpoint that improves the fit may lead to an operating band or a control recommendation.
+            if threshold_row is not None and threshold_grade in {"A", "B"}:
                 threshold_value = float(getattr(threshold_row, "threshold_value"))
                 slope_below = float(getattr(threshold_row, "slope_below"))
                 slope_above = float(getattr(threshold_row, "slope_above"))
@@ -2163,17 +2174,15 @@ class CLTRAnalyzer:
                         favorable_band = f"Around {threshold_value:.2f} or above if the post-threshold slope remains flatter"
                     control_action = "Use the breakpoint as the control caution point where physiology becomes more response-sensitive."
                 claim_family = "Estimated breakpoint and lag"
-            evidence_grade = str(row.evidence_grade)
-            if target in mixed_metrics or target in contrast_metrics:
-                evidence_grade = {"C": "B", "B": "A", "A": "A"}.get(evidence_grade, evidence_grade)
-            if threshold_row is not None:
-                evidence_grade = {"C": "B", "B": "A", "A": "A"}.get(evidence_grade, evidence_grade) if str(getattr(threshold_row, "evidence_grade", "C")) in {"A", "B"} else evidence_grade
+            # The weaker of the two grades (A is best). Significant tests of the target against other factors say nothing
+            # about this predictor, so they do not raise the grade.
+            evidence_grade = max(str(row.evidence_grade), threshold_grade)
             supporting_streams = "environment + physiology" if target.startswith(("biopac_", "empatica_")) else "environment + survey"
             statistical_basis = f"Best lag {int(row.best_lag_minutes)} min; median r={float(row.median_spearman_r):.2f}"
             if threshold_row is not None:
-                statistical_basis += (
-                    f"; threshold={threshold_value:.2f}; segmented RSS improvement={float(getattr(threshold_row, 'rss_improvement_fraction')):.2f}"
-                )
+                improvement = float(getattr(threshold_row, "rss_improvement_fraction"))
+                breakpoint_text = f"breakpoint={threshold_value:.2f}" if np.isfinite(threshold_value) else "breakpoint not supported"
+                statistical_basis += f"; {breakpoint_text} (segmented RSS improvement={improvement:.2f})"
             if not best_benchmark.empty:
                 best = best_benchmark.iloc[0]
                 statistical_basis += f"; best predictive check={best['feature_set']} / {best['validation_scheme']} ({float(best['balanced_accuracy_mean']):.2f})"
